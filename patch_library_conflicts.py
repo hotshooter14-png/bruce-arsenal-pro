@@ -17,6 +17,11 @@ conflicts = [
         'sam_yield();'
     ),
     (
+        ".pio/libdeps/*/ESP8266SAM/src/render.c",
+        r'#ifndef ESP8266\nstatic void sam_yield\(\) \{ /\* NOOP \*/ \}\n#endif',
+        '#if defined(ARDUINO_ARCH_ESP32)\nstatic void sam_yield(void) { /* NOOP */ }\n#elif !defined(ESP8266)\nstatic void sam_yield(void) { /* NOOP */ }\n#endif'
+    ),
+    (
         ".pio/libdeps/*/JPEGDecoder/src/picojpeg.c",
         r'static uint8 init\(void\)',
         'static uint8 picojpeg_init(void)'
