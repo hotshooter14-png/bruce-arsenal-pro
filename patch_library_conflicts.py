@@ -9,7 +9,7 @@ conflicts = [
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
         r'#ifndef ESP8266\s+static\s+void\s+sam_yield\s*\(\s*(?:void)?\s*\)\s*\{\s*/\*\s*NOOP\s*\*/\s*\}\s*#endif',
-        'static void sam_yield(void) { /* NOOP */ }'
+        'static void sam_yield(void) { /* NOOP */ } /* SAM_YIELD_SHIM_UNGUARDED */'
     ),
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
