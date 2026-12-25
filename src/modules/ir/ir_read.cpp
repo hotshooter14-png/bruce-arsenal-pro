@@ -19,6 +19,10 @@
 #include <IRutils.h>
 #include <globals.h>
 
+#if defined(BRUCE_STICKS3_RMT_IR)
+void _setup_codec_speaker(bool enable);
+#endif
+
 #define IR_FREQUENCY 38000
 #define DUTY_CYCLE 0.330000
 
@@ -92,8 +96,7 @@ void IrRead::setup() {
 
 #if defined(BRUCE_STICKS3_RMT_IR)
     // The StickS3 receiver is RMT-only. Stop the ES8311 speaker amplifier
-    // before enabling GPIO42 so its analog noise cannot corrupt IR reception.
-    void _setup_codec_speaker(bool enable);
+    // before enabling the receiver so its analog noise cannot corrupt IR capture.
     _setup_codec_speaker(false);
     if (!sticks3IrRmtInit(bruceConfigPins.irRx)) {
         _setup_codec_speaker(true);
@@ -493,7 +496,9 @@ void IrRead::save_device() {
 
     delay(1000);
 
+#if !defined(BRUCE_STICKS3_RMT_IR)
     irrecv.resume();
+#endif
     begin();
 }
 
