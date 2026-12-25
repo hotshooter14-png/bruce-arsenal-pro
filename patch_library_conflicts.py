@@ -8,7 +8,7 @@ print("Patching library conflicts with ESP32 core...")
 conflicts = [
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
-        r'#ifndef ESP8266\s+static\s+void\s+yield\s*\(\s*(?:void)?\s*\)\s*\{\s*/\*\s*NOOP\s*\*/\s*\}\s*#endif',
+        r'#ifndef\s+ESP8266\s*\n\s*static\s+void\s+yield\s*\(\s*void\s*\)\s*\{\s*/\*\s*NOOP\s*\*/\s*\}\s*\n\s*#endif[^\r\n]*',
         'static void sam_yield(void) { /* NOOP */ } /* SAM_YIELD_SHIM_UNGUARDED */'
     ),
     (
