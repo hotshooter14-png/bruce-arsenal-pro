@@ -238,10 +238,7 @@ bool sticks3IrRmtStart() {
 
 void sticks3IrRmtStop() {
     if (s_rx_channel != nullptr) {
-        if (s_rx_active) {
-            rmt_disable(s_rx_channel);
-            rmt_enable(s_rx_channel);
-        }
+        // Disabling terminates any pending receive transaction before release.
         rmt_disable(s_rx_channel);
         rmt_del_channel(s_rx_channel);
         s_rx_channel = nullptr;
