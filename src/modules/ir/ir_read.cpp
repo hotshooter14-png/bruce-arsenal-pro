@@ -95,10 +95,15 @@ void IrRead::setup() {
     setup_ir_pin(bruceConfigPins.irRx, INPUT);
 
 #if defined(BRUCE_STICKS3_RMT_IR)
-    // The StickS3 receiver is RMT-only. Stop the ES8311 speaker amplifier
-    // before enabling the receiver so its analog noise cannot corrupt IR capture.
+    // StickS3 IR RX is powered from EXT_5V. This board normally disables
+    // EXT_5V to avoid buzzing, so explicitly enable it for the capture session.
+    // Also stop the ES8311 speaker amplifier; M5Stack requires both conditions.
+    M5.Power.setExtOutput(true);
+    delay(150);
     _setup_codec_speaker(false);
+    delay(150);  // Allow the speaker-amplifier shutdown timer to complete.
     if (!sticks3IrRmtInit(bruceConfigPins.irRx)) {
+        M5.Power.setExtOutput(false);
         _setup_codec_speaker(true);
         if (headless) Serial.println("[StickS3 IR] RMT receiver initialization failed");
         else displayError("RMT IR RX init failed", true);
@@ -159,6 +164,7 @@ void IrRead::setup() {
 
 #if defined(BRUCE_STICKS3_RMT_IR)
     sticks3IrRmtStop();
+    M5.Power.setExtOutput(false);
     _setup_codec_speaker(true);
 #endif
 }
@@ -510,6 +516,7 @@ String IrRead::loop_headless(int max_loops) {
         if (max_loops <= 0) {
             Serial.println("[StickS3 IR] timeout");
             sticks3IrRmtStop();
+            M5.Power.setExtOutput(false);
             _setup_codec_speaker(true);
             return "";
         }
@@ -527,6 +534,7 @@ String IrRead::loop_headless(int max_loops) {
     r += strDeviceContent;
 
     sticks3IrRmtStop();
+    M5.Power.setExtOutput(false);
     _setup_codec_speaker(true);
     return r;
 #else
