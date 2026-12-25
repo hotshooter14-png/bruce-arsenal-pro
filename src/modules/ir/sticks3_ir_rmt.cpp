@@ -218,7 +218,7 @@ bool sticks3IrRmtInit(int rx_pin) {
     rx_config.gpio_num = static_cast<gpio_num_t>(rx_pin);
     rx_config.clk_src = RMT_CLK_SRC_DEFAULT;
     rx_config.resolution_hz = kRmtResolutionHz;
-    rx_config.mem_block_symbols = 128;
+    rx_config.mem_block_symbols = 48;  // ESP32-S3 RMT RAM: 48 symbols per hardware channel
 
     esp_err_t err = rmt_new_rx_channel(&rx_config, &s_rx_channel);
     if (err != ESP_OK) {
@@ -309,7 +309,7 @@ bool sticks3IrRmtTransmitRaw(int tx_pin, uint16_t carrier_hz, const String &raw_
     tx_config.gpio_num = static_cast<gpio_num_t>(tx_pin);
     tx_config.clk_src = RMT_CLK_SRC_DEFAULT;
     tx_config.resolution_hz = kRmtResolutionHz;
-    tx_config.mem_block_symbols = 128;
+    tx_config.mem_block_symbols = 48;  // ESP32-S3 RMT RAM: 48 symbols per hardware channel
     tx_config.trans_queue_depth = 4;
 
     esp_err_t err = rmt_new_tx_channel(&tx_config, &tx_channel);
