@@ -257,6 +257,10 @@ bool sticks3IrRmtStart() {
     return armReceiver();
 }
 
+bool sticks3IrRmtPowerHold() {
+    return s_rx_channel != nullptr;
+}
+
 void sticks3IrRmtStop() {
     if (s_rx_channel != nullptr) {
         // Disabling terminates any pending receive transaction before release.
