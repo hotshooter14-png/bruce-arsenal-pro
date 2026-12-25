@@ -11,22 +11,38 @@
 #include "driver/rmt_tx.h"
 
 namespace {
-constexpr size_t kRxSymbolCount = 512;
+constexpr size_t kRxBufferSymbols = 128;
+constexpr size_t kMaxCaptureSymbols = 2048;
 constexpr uint32_t kRmtResolutionHz = 1000000;  // 1 tick = 1 microsecond
 constexpr uint32_t kMinPulseNs = 50000;         // Reject sub-50us noise glitches
 constexpr uint32_t kMaxIdleNs = 20000000;       // 20ms end-of-frame gap
 constexpr uint16_t kMaxSymbolDuration = 32767;  // RMT duration field is 15 bits
 
 rmt_channel_handle_t s_rx_channel = nullptr;
-rmt_symbol_word_t s_rx_symbols[kRxSymbolCount];
+rmt_symbol_word_t s_rx_buffer[kRxBufferSymbols];
+rmt_symbol_word_t s_rx_capture[kMaxCaptureSymbols];
+volatile bool s_rx_overflow = false;
 volatile bool s_rx_done = false;
 volatile bool s_rx_active = false;
 volatile size_t s_rx_symbol_count = 0;
 
 bool sticks3IrRmtRxDone(rmt_channel_handle_t, const rmt_rx_done_event_data_t *event, void *) {
-    s_rx_symbol_count = event->num_symbols;
-    s_rx_done = true;
-    s_rx_active = false;
+    const size_t offset = s_rx_symbol_count;
+    const size_t available = (offset < kMaxCaptureSymbols) ? (kMaxCaptureSymbols - offset) : 0;
+    const size_t copy_count = (event->num_symbols < available) ? event->num_symbols : available;
+
+    // Partial receive callbacks run in interrupt context. Copy their data into
+    // our persistent capture buffer before the RMT driver reuses its buffer.
+    for (size_t i = 0; i < copy_count; ++i) {
+        s_rx_capture[offset + i] = event->received_symbols[i];
+    }
+    s_rx_symbol_count = offset + copy_count;
+    if (copy_count < event->num_symbols) s_rx_overflow = true;
+
+    if (event->flags.is_last) {
+        s_rx_done = true;
+        s_rx_active = false;
+    }
     return false;
 }
 
@@ -35,16 +51,18 @@ bool armReceiver() {
     if (s_rx_active) return true;
 
     s_rx_done = false;
+    s_rx_overflow = false;
     s_rx_symbol_count = 0;
 
     rmt_receive_config_t receive_config = {};
     receive_config.signal_range_min_ns = kMinPulseNs;
     receive_config.signal_range_max_ns = kMaxIdleNs;
+    receive_config.flags.en_partial_rx = 1;
 
     const esp_err_t err = rmt_receive(
         s_rx_channel,
-        s_rx_symbols,
-        sizeof(s_rx_symbols),
+        s_rx_buffer,
+        sizeof(s_rx_buffer),
         &receive_config
     );
     if (err != ESP_OK) {
@@ -102,7 +120,7 @@ bool appendRxDuration(
 }
 
 bool buildRawData(size_t symbol_count, String &raw_data) {
-    if (symbol_count == 0 || symbol_count > kRxSymbolCount) return false;
+    if (symbol_count == 0 || symbol_count > kMaxCaptureSymbols || s_rx_overflow) return false;
 
     raw_data = "";
     raw_data.reserve(symbol_count * 8);
@@ -115,7 +133,7 @@ bool buildRawData(size_t symbol_count, String &raw_data) {
     size_t pulse_count = 0;
 
     for (size_t i = 0; i < symbol_count; ++i) {
-        const rmt_symbol_word_t &symbol = s_rx_symbols[i];
+        const rmt_symbol_word_t &symbol = s_rx_capture[i];
 
         // The StickS3 demodulating receiver is active LOW: LOW = mark,
         // HIGH = space. Convert it to the positive alternating durations
@@ -229,6 +247,7 @@ bool sticks3IrRmtInit(int rx_pin) {
 
     s_rx_done = false;
     s_rx_active = false;
+    s_rx_overflow = false;
     s_rx_symbol_count = 0;
     Serial.printf("[StickS3 IR] RMT RX ready on GPIO%d\n", rx_pin);
     return true;
@@ -247,6 +266,7 @@ void sticks3IrRmtStop() {
     }
     s_rx_done = false;
     s_rx_active = false;
+    s_rx_overflow = false;
     s_rx_symbol_count = 0;
 }
 
