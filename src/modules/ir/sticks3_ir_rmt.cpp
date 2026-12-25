@@ -1,5 +1,7 @@
 #include "sticks3_ir_rmt.h"
 
+#if defined(BRUCE_STICKS3_RMT_IR)
+
 #include <algorithm>
 #include <cstdlib>
 #include <vector>
@@ -338,3 +340,5 @@ bool sticks3IrRmtTransmitRaw(int tx_pin, uint16_t carrier_hz, const String &raw_
     if (copy_encoder != nullptr) rmt_del_encoder(copy_encoder);
     return sent;
 }
+
+#endif  // BRUCE_STICKS3_RMT_IR
