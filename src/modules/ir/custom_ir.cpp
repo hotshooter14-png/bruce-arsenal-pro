@@ -6,6 +6,7 @@
 #include "core/settings.h"
 #include "core/type_convertion.h"
 #include "ir_utils.h"
+#include "sticks3_ir_rmt.h"
 #include <IRutils.h>
 
 uint32_t swap32(uint32_t value) {
@@ -608,6 +609,18 @@ void sendRawCommand(uint16_t frequency, String rawData, bool hideDefaultUI) {
     hal_pmic_enable_otg();
 #endif
 
+#if defined(BRUCE_STICKS3_RMT_IR)
+    if (!hideDefaultUI) displayTextLine("Sending RAW (RMT)..");
+    const bool sent = sticks3IrRmtTransmitRaw(
+        bruceConfigPins.irTx,
+        frequency,
+        rawData,
+        bruceConfigPins.irTxRepeats
+    );
+    if (sent) Serial.println("[StickS3 IR] RAW RMT transmission complete");
+    else Serial.println("[StickS3 IR] RAW RMT transmission failed");
+    digitalWrite(bruceConfigPins.irTx, LED_OFF);
+#else
     IRsend irsend(bruceConfigPins.irTx); // Set the GPIO to be used to sending the message.
     irsend.begin();
     if (!hideDefaultUI) { displayTextLine("Sending.."); }
@@ -617,9 +630,12 @@ void sendRawCommand(uint16_t frequency, String rawData, bool hideDefaultUI) {
         if (rawData[i] == ' ') dataBufferSize += 1;
     }
     uint16_t *dataBuffer = (uint16_t *)malloc((dataBufferSize) * sizeof(uint16_t));
+    if (dataBuffer == nullptr) {
+        Serial.println("Unable to allocate RAW IR buffer");
+        return;
+    }
 
     uint16_t count = 0;
-    // Parse raw data string
     while (rawData.length() > 0 && count < dataBufferSize) {
         int delimiterIndex = rawData.indexOf(' ');
         if (delimiterIndex == -1) { delimiterIndex = rawData.length(); }
@@ -628,20 +644,12 @@ void sendRawCommand(uint16_t frequency, String rawData, bool hideDefaultUI) {
         dataBuffer[count++] = (dataChunk.toInt());
     }
 
-    Serial.println("Parsing raw data complete.");
-    // Serial.println(count);
-    // Serial.println(dataBuffer[count-1]);
-    // Serial.println(dataBuffer[0]);
-
-    // Send raw command
     irsend.sendRaw(dataBuffer, count, frequency);
-
     if (bruceConfigPins.irTxRepeats > 0) {
         for (uint8_t i = 1; i <= bruceConfigPins.irTxRepeats; i++) {
             irsend.sendRaw(dataBuffer, count, frequency);
         }
     }
-
     free(dataBuffer);
 
     Serial.println(
@@ -650,6 +658,10 @@ void sendRawCommand(uint16_t frequency, String rawData, bool hideDefaultUI) {
                                   : "")
     );
     digitalWrite(bruceConfigPins.irTx, LED_OFF);
+#endif
+#ifdef USE_BOOST
+    hal_pmic_disable_otg();
+#endif
 }
 
 bool chooseCmdIrFile(FS *fs, const String &filepath) {
