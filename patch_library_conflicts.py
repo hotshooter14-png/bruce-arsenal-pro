@@ -18,7 +18,9 @@ conflicts = [
     ),
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
-        r'(?m)^//timetable for more accurate c64 simulation
+        r'(?m)^//timetable for more accurate c64 simulation$',
+        '#ifndef sam_yield\\n#define sam_yield() ((void)0)\\n#endif\\n\\n//timetable for more accurate c64 simulation'
+    ),
     (
         ".pio/libdeps/*/JPEGDecoder/src/picojpeg.c",
         r'\binit\(\);',
