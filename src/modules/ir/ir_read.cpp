@@ -14,9 +14,14 @@
 #include "core/settings.h"
 #include "custom_ir.h"
 #include "ir_utils.h"
+#include "sticks3_ir_rmt.h"
 #include <IRrecv.h>
 #include <IRutils.h>
 #include <globals.h>
+
+#if defined(BRUCE_STICKS3_RMT_IR)
+void _setup_codec_speaker(bool enable);
+#endif
 
 #define IR_FREQUENCY 38000
 #define DUTY_CYCLE 0.330000
@@ -77,8 +82,6 @@ static String getParsedProtocolName(const decode_results &r) {
 }
 
 void IrRead::setup() {
-    irrecv.enableIRIn();
-
 #ifdef USE_BOOST
     hal_pmic_enable_otg();
 #endif
@@ -90,6 +93,27 @@ void IrRead::setup() {
     if (count == 0) gsetIrRxPin(true);
 
     setup_ir_pin(bruceConfigPins.irRx, INPUT);
+
+#if defined(BRUCE_STICKS3_RMT_IR)
+    // StickS3 IR RX is powered from EXT_5V. This board normally disables
+    // EXT_5V to avoid buzzing, so explicitly enable it for the capture session.
+    // Also stop the ES8311 speaker amplifier; M5Stack requires both conditions.
+    M5.Power.setExtOutput(true);
+    delay(150);
+    _setup_codec_speaker(false);
+    delay(150);  // Allow the speaker-amplifier shutdown timer to complete.
+    if (!sticks3IrRmtInit(bruceConfigPins.irRx)) {
+        M5.Power.setExtOutput(false);
+        _setup_codec_speaker(true);
+        if (headless) Serial.println("[StickS3 IR] RMT receiver initialization failed");
+        else displayError("RMT IR RX init failed", true);
+        return;
+    }
+#else
+    // Configure/reset the selected GPIO before starting the legacy receiver.
+    irrecv.enableIRIn();
+#endif
+
     if (headless) return;
     returnToMenu = true;
     std::vector<Option> quickRemoteOptions = {
@@ -137,6 +161,12 @@ void IrRead::setup() {
         {"Menu",                 yield},
     };
     loopOptions(options);
+
+#if defined(BRUCE_STICKS3_RMT_IR)
+    sticks3IrRmtStop();
+    M5.Power.setExtOutput(false);
+    _setup_codec_speaker(true);
+#endif
 }
 
 void IrRead::loop() {
@@ -186,6 +216,10 @@ void IrRead::loop() {
 
 void IrRead::begin() {
     _read_signal = false;
+
+#if defined(BRUCE_STICKS3_RMT_IR)
+    sticks3IrRmtStart();
+#endif
 
     display_banner();
     if (quickloop) {
@@ -237,10 +271,28 @@ void IrRead::display_btn_options() {
 }
 
 void IrRead::read_signal() {
+#if defined(BRUCE_STICKS3_RMT_IR)
+    if (_read_signal) return;
+
+    String raw_signal;
+    if (!sticks3IrRmtReadRaw(raw_signal)) return;
+
+    _read_signal = true;
+    raw = true;  // RMT captures pulse timings; the IR carrier itself is not measured.
+    _captured_raw_signal = raw_signal;
+
+    display_banner();
+    padprintln("Protocol: RAW (RMT)");
+    padprintln("Carrier: 38 kHz default");
+    padprint("RAW Data Captured:");
+    tft.println(raw_signal.substring(0, 45) + (raw_signal.length() > 45 ? "..." : ""));
+
+    display_btn_options();
+    delay(500);
+#else
     if (_read_signal || !irrecv.decode(&results)) return;
 
     _read_signal = true;
-
     raw = (results.decode_type == decode_type_t::UNKNOWN) || hasACState(results.decode_type);
 
     display_banner();
@@ -258,13 +310,16 @@ void IrRead::read_signal() {
 
     display_btn_options();
     delay(500);
+#endif
 }
 
 void IrRead::discard_signal() {
     if (!_read_signal) return;
     _emulate_mode = false;
     _captured_raw_signal = "";
+#if !defined(BRUCE_STICKS3_RMT_IR)
     irrecv.resume();
+#endif
     begin();
 }
 
@@ -351,7 +406,11 @@ void IrRead::append_to_file_str(const String &btn_name) {
         strDeviceContent += "type: raw\n";
         strDeviceContent += "frequency: " + String(IR_FREQUENCY) + "\n";
         strDeviceContent += "duty_cycle: " + String(DUTY_CYCLE) + "\n";
+#if defined(BRUCE_STICKS3_RMT_IR)
+        strDeviceContent += "data: " + _captured_raw_signal + "\n";
+#else
         strDeviceContent += "data: " + parse_raw_signal() + "\n";
+#endif
     } else {
         strDeviceContent += "type: parsed\n";
         switch (results.decode_type) {
@@ -443,12 +502,42 @@ void IrRead::save_device() {
 
     delay(1000);
 
+#if !defined(BRUCE_STICKS3_RMT_IR)
     irrecv.resume();
+#endif
     begin();
 }
 
 String IrRead::loop_headless(int max_loops) {
+#if defined(BRUCE_STICKS3_RMT_IR)
+    sticks3IrRmtStart();
+    while (!sticks3IrRmtReadRaw(_captured_raw_signal)) {
+        max_loops -= 1;
+        if (max_loops <= 0) {
+            Serial.println("[StickS3 IR] timeout");
+            sticks3IrRmtStop();
+            M5.Power.setExtOutput(false);
+            _setup_codec_speaker(true);
+            return "";
+        }
+        delay(1000);
+    }
 
+    raw = true;
+    String r = "Filetype: IR signals file\n";
+    r += "Version: 1\n";
+    r += "#\n";
+    r += "#\n";
+
+    strDeviceContent = "";
+    append_to_file_str("Unknown");
+    r += strDeviceContent;
+
+    sticks3IrRmtStop();
+    M5.Power.setExtOutput(false);
+    _setup_codec_speaker(true);
+    return r;
+#else
     while (!irrecv.decode(&results)) {
         max_loops -= 1;
         if (max_loops <= 0) {
@@ -477,6 +566,7 @@ String IrRead::loop_headless(int max_loops) {
     r += strDeviceContent;
 
     return r;
+#endif
 }
 
 bool IrRead::write_file(String filename, FS *fs) {

@@ -6,6 +6,7 @@
 #include "core/settings.h"
 #include "core/type_convertion.h"
 #include "ir_utils.h"
+#include "sticks3_ir_rmt.h"
 #include <IRutils.h>
 
 uint32_t swap32(uint32_t value) {
@@ -608,6 +609,21 @@ void sendRawCommand(uint16_t frequency, String rawData, bool hideDefaultUI) {
     hal_pmic_enable_otg();
 #endif
 
+#if defined(BRUCE_STICKS3_RMT_IR)
+    if (!hideDefaultUI) displayTextLine("Sending RAW (RMT)..");
+    const bool sent = sticks3IrRmtTransmitRaw(
+        bruceConfigPins.irTx,
+        frequency,
+        rawData,
+        bruceConfigPins.irTxRepeats
+    );
+    if (sent) Serial.println("[StickS3 IR] RAW RMT transmission complete");
+    else Serial.println("[StickS3 IR] RAW RMT transmission failed");
+    digitalWrite(bruceConfigPins.irTx, LED_OFF);
+#ifdef USE_BOOST
+    hal_pmic_disable_otg();
+#endif
+#else
     IRsend irsend(bruceConfigPins.irTx); // Set the GPIO to be used to sending the message.
     irsend.begin();
     if (!hideDefaultUI) { displayTextLine("Sending.."); }
@@ -650,8 +666,8 @@ void sendRawCommand(uint16_t frequency, String rawData, bool hideDefaultUI) {
                                   : "")
     );
     digitalWrite(bruceConfigPins.irTx, LED_OFF);
+#endif
 }
-
 bool chooseCmdIrFile(FS *fs, const String &filepath) {
     checkIrTxPin();
     resetCodesArray();

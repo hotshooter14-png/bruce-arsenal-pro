@@ -8,17 +8,22 @@ print("Patching library conflicts with ESP32 core...")
 conflicts = [
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
-        r'static void yield\(\)',
-        'static void sam_yield()'
+        r'#ifndef\s+ESP8266\s*\n\s*static\s+void\s+yield\s*\(\s*void\s*\)\s*\{\s*/\*\s*NOOP\s*\*/\s*\}\s*\n\s*#endif[^\r\n]*',
+        'static void sam_yield(void) { /* NOOP */ } /* SAM_YIELD_SHIM_UNGUARDED */'
     ),
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
-        r'\byield\(\);',
-        'sam_yield();'
+        r'\byield\s*\(\s*(?:void)?\s*\)\s*;',
+        '((void)0);'
+    ),
+    (
+        ".pio/libdeps/*/ESP8266SAM/src/render.c",
+        r'(?m)^//timetable for more accurate c64 simulation$',
+        '#ifndef sam_yield\n#define sam_yield() ((void)0)\n#endif\n\n//timetable for more accurate c64 simulation'
     ),
     (
         ".pio/libdeps/*/JPEGDecoder/src/picojpeg.c",
-        r'static uint8 init\(void\)',
+        r'\bstatic uint8 init\(void\)',
         'static uint8 picojpeg_init(void)'
     ),
     (

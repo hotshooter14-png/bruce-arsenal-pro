@@ -6,6 +6,9 @@
 #include "core/utils.h"
 #include <M5Unified.h>
 #include <interface.h>
+#if defined(BRUCE_STICKS3_RMT_IR)
+#include "modules/ir/sticks3_ir_rmt.h"
+#endif
 
 #define SEL_BTN 11
 
@@ -140,12 +143,20 @@ bool isCharging() {
     // Strategy to stop buzzing
     static int lastState = -1;
     bool charging = M5.Power.isCharging();
-    if (charging && lastState != 1) {
-        lastState = 1;
-        M5.Power.setExtOutput(false);
-    } else if (!charging && lastState != 0) {
-        lastState = 0;
-        M5.Power.setExtOutput(true);
+#if defined(BRUCE_STICKS3_RMT_IR)
+    // Do not let the charging-status indicator cut EXT_5V while IR RX is active.
+    const bool irNeedsPower = sticks3IrRmtPowerHold();
+#else
+    const bool irNeedsPower = false;
+#endif
+    if (!irNeedsPower) {
+        if (charging && lastState != 1) {
+            lastState = 1;
+            M5.Power.setExtOutput(false);
+        } else if (!charging && lastState != 0) {
+            lastState = 0;
+            M5.Power.setExtOutput(true);
+        }
     }
     return charging;
 }
