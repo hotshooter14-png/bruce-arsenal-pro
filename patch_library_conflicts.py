@@ -23,6 +23,11 @@ conflicts = [
     ),
     (
         ".pio/libdeps/*/JPEGDecoder/src/picojpeg.c",
+        r'\bstatic uint8 init\(void\)',
+        'static uint8 picojpeg_init(void)'
+    ),
+    (
+        ".pio/libdeps/*/JPEGDecoder/src/picojpeg.c",
         r'\binit\(\);',
         'picojpeg_init();'
     ),
