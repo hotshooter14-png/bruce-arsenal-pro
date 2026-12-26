@@ -220,21 +220,3 @@ for file_pattern, search, replace in conflicts:
                 print(f"Patched: {file_path}")
         except Exception as e:
             print(f"Failed to patch {file_path}: {e}")
-for file_pattern, search, replace in conflicts:
-    files = glob.glob(file_pattern)
-    for file_path in files:
-        try:
-            with open(file_path, 'r') as f:
-                content = f.read()
-
-            if replace in content:
-                print(f"Already patched: {file_path}")
-                continue
-
-            new_content = re.sub(search, replace, content)
-            if new_content != content:
-                with open(file_path, 'w') as f:
-                    f.write(new_content)
-                print(f"Patched: {file_path}")
-        except Exception as e:
-            print(f"Failed to patch {file_path}: {e}")
