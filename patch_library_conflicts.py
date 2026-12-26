@@ -14,7 +14,7 @@ conflicts = [
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
         r'\byield\s*\(\s*(?:void)?\s*\)\s*;',
-        'sam_yield();'
+        '((void)0);'
     ),
     (
         ".pio/libdeps/*/ESP8266SAM/src/render.c",
